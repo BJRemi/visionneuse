@@ -1,0 +1,57 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Téléchargement sécurisé</title>
+<style>
+ body{margin:0;font:15px/1.5 "Segoe UI",Arial,sans-serif;background:#2b2f36;color:#1d1d1b;
+   display:flex;align-items:center;justify-content:center;min-height:100vh}
+ .carte{background:#fff;border-radius:16px;padding:28px 30px;max-width:460px;width:92%;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+ h1{font-size:19px;margin:0 0 4px} .sous{color:#6b6b66;font-size:13px;margin:0 0 18px}
+ input{width:100%;box-sizing:border-box;padding:12px;font-size:18px;letter-spacing:3px;text-align:center;
+   border:1px solid #ddd;border-radius:10px;text-transform:uppercase}
+ button{margin-top:12px;width:100%;padding:12px;border:0;border-radius:10px;background:#2a6bb3;color:#fff;font-size:15px;cursor:pointer}
+ .f{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #eee}
+ .f a{background:#2f7a3d;color:#fff;text-decoration:none;padding:8px 14px;border-radius:8px;font-size:13px;white-space:nowrap}
+ .err{color:#a3281a;font-size:13px;min-height:18px;margin-top:8px}
+ .ok{color:#2f7a3d;font-weight:600;margin:0 0 10px}
+</style></head><body>
+<div class="carte" id="carte">
+  <h1>Fichiers du cas « Giovatti »</h1>
+  <p class="sous">Saisissez le code reçu par e-mail pour déchiffrer et télécharger les fichiers STL.</p>
+  <form id="f"><input id="code" placeholder="CODE" autocomplete="off" autofocus>
+  <button type="submit">Déverrouiller</button></form>
+  <div class="err" id="err"></div>
+</div>
+<script>
+const FICHIERS = [{"nom": "giovatti Barre.stl", "url": "e3e6e6631985_fab/giovatti Barre.stl.json"}, {"nom": "giovatti Hybride.stl", "url": "e3e6e6631985_fab/giovatti Hybride.stl.json"}];
+function b64(b){const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u;}
+async function dechiffre(enc, code){
+  const sel=b64(enc.s), iv=b64(enc.i), ct=b64(enc.c);
+  const base=await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveKey']);
+  const cle=await crypto.subtle.deriveKey({name:'PBKDF2',salt:sel,iterations:enc.n,hash:'SHA-256'}, base,
+    {name:'AES-GCM',length:256}, false, ['decrypt']);
+  return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv}, cle, ct));
+}
+document.getElementById('f').onsubmit = async ev => {
+  ev.preventDefault();
+  const code=document.getElementById('code').value.toUpperCase().replace(/[^A-Z0-9]/g,'');
+  const err=document.getElementById('err');
+  if(!code){err.textContent='Saisissez le code reçu par e-mail.';return;}
+  err.textContent='Déchiffrement en cours…';
+  try{
+    const blobs=[];
+    for(const f of FICHIERS){
+      const enc=await (await fetch(f.url,{cache:'no-store'})).json();
+      const clair=await dechiffre(enc, code);
+      blobs.push(new Blob([clair], {type:'application/octet-stream'}));
+    }
+    const c=document.getElementById('carte');
+    c.innerHTML='<p class="ok">Code correct — vos fichiers sont prêts :</p>';
+    FICHIERS.forEach((f,i)=>{
+      const url=URL.createObjectURL(blobs[i]);
+      const row=document.createElement('div'); row.className='f';
+      row.innerHTML='<span>'+f.nom+'</span>';
+      const a=document.createElement('a'); a.href=url; a.download=f.nom; a.textContent='Télécharger'; row.appendChild(a);
+      c.appendChild(row);
+    });
+  }catch(e){ err.textContent='Code incorrect ou fichier indisponible.'; }
+};
+</script></body></html>
